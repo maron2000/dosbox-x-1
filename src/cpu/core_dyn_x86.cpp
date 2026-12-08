@@ -112,7 +112,8 @@ enum BlockReturnDynX86 {
 	BR_Iret,
 	BR_CallBack,
 	BR_SMCBlock,
-	BR_Trap
+	BR_Trap,
+    BR_Reset
 };
 
 #define SMC_CURRENT_BLOCK	0xffff
@@ -165,6 +166,7 @@ static struct {
 #endif
 	Bitu pagefault_faultcode;
 	bool pagefault;
+    bool reset;
 } core_dyn;
 
 static struct {
@@ -511,6 +513,7 @@ restart_core:
 run_block:
 	cache.block.running=nullptr;
 	core_dyn.pagefault = false;
+    core_dyn.reset = false;
 	BlockReturnDynX86 ret=safe_gen_runcode((uint8_t*)cache_rwtox(block->cache.start));
 
 #if defined(X86_DYNFPU_DH_ENABLED)
@@ -606,7 +609,9 @@ run_block:
 	#endif
 			cpudecoder=CPU_Core_Dyn_X86_Trap_Run;
 			return CBRET_NONE;
-	}
+    case BR_Reset:
+        return CBRET_NONE; //  Exit the JIT block and resume execution at the reset vector.
+    }
 	return CBRET_NONE;
 }
 

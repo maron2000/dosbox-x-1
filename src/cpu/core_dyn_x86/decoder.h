@@ -360,7 +360,7 @@ static INLINE void dyn_set_eip_last(void) {
 }
 
 
-enum save_info_type_dynx86 {db_exception, cycle_check, normal, fpu_restore, trap, page_fault};
+enum save_info_type_dynx86 {db_exception, cycle_check, normal, fpu_restore, trap, page_fault, reset};
 
 
 static struct {
@@ -657,6 +657,9 @@ static void dyn_fill_blocks(void) {
 				dyn_save_critical_regs();
 				gen_return(BR_Trap);
 				break;
+            case reset:
+                gen_return_fast(BR_Reset); // Exit the JIT block to handle the pending CPU reset.
+                break;
 #ifdef X86_DYNFPU_DH_ENABLED
 			case fpu_restore:
 				dyn_loadstate(&save_info[sct].state);
@@ -2432,21 +2435,61 @@ static void dyn_interrupt(Bitu num) {
 }
 #endif
 
+// Check for a pending CPU reset request and generate a branch to handle it.
+static void dyn_check_reset(void) {
+    gen_test_host_byte(&core_dyn.reset, 1); // Check if reset flag is set
+
+    save_info[used_save_info].branch_pos =
+        gen_create_branch_long(BR_NZ);
+    save_info[used_save_info].type = reset;
+    used_save_info++;
+}
+
 static bool dyn_io_writeB(Bitu port,uint8_t val) {
 	bool ex = CPU_IO_Exception(port,1);
-	if (!ex) IO_WriteB(port,val);
+    if(!ex) {
+        try {
+            IO_WriteB(port, val);
+        }
+        catch(int x) {
+            if(x != 4)
+                throw;
+            /* x == 4: CMOS shutdown */
+            core_dyn.reset = true; // reset flag is set
+        }
+    }
 	return ex;
 }
 
 static bool dyn_io_writeW(Bitu port,uint16_t val) {
 	bool ex = CPU_IO_Exception(port,2);
-	if (!ex) IO_WriteW(port,val);
+    if(!ex) {
+        try {
+            IO_WriteW(port, val);
+        }
+        catch(int x) {
+            if(x != 4)
+                throw;
+            /* x == 4: CMOS shutdown */
+            core_dyn.reset = true; // reset flag is set
+        }
+    }
 	return ex;
 }
 
 static bool dyn_io_writeD(Bitu port,uint32_t val) {
 	bool ex = CPU_IO_Exception(port,4);
-	if (!ex) IO_WriteD(port,val);
+    if(!ex) {
+        try {
+            IO_WriteD(port, val);
+        }
+        catch(int x) {
+            if(x != 4)
+                throw;
+            /* x == 4: CMOS shutdown */
+            core_dyn.reset = true; // reset flag is set
+        }
+    }
 	return ex;
 }
 
@@ -3206,7 +3249,8 @@ restart_prefix:
 		//OUT imm,AL
 		case 0xe6:
 			dyn_call_function_pagefault_check((void*)&dyn_io_writeB,"%Id%Dl",decode_fetchb(),DREG(EAX));
-			dyn_check_bool_exception_al();
+            dyn_check_reset();
+            dyn_check_bool_exception_al();
 			break;
 		case 0xe7:
 			if (!decode.big_op) {
@@ -3214,7 +3258,8 @@ restart_prefix:
 			} else {
 				dyn_call_function_pagefault_check((void*)&dyn_io_writeD,"%Id%Dd",decode_fetchb(),DREG(EAX));
 			}
-			dyn_check_bool_exception_al();
+            dyn_check_reset();
+            dyn_check_bool_exception_al();
 			break;
 		case 0xe8:		/* CALL Ivx */
 			dyn_call_near_imm();
@@ -3247,7 +3292,8 @@ restart_prefix:
 		/* OUT DX,AL/AX */
 		case 0xee:
 			dyn_call_function_pagefault_check((void*)&dyn_io_writeB,"%Dw%Dl",DREG(EDX),DREG(EAX));
-			dyn_check_bool_exception_al();
+            dyn_check_reset();
+            dyn_check_bool_exception_al();
 			break;
 		case 0xef:
 			if (!decode.big_op) {
@@ -3255,7 +3301,8 @@ restart_prefix:
 			} else {
 				dyn_call_function_pagefault_check((void*)&dyn_io_writeD,"%Dw%Dd",DREG(EDX),DREG(EAX));
 			}
-			dyn_check_bool_exception_al();
+            dyn_check_reset();
+            dyn_check_bool_exception_al();
 			break;
 		case 0xf0:		//LOCK
 			if (CPU_ArchitectureType >= CPU_ARCHTYPE_80186 &&
