@@ -39,7 +39,7 @@ jobs:
           echo "path=$PATH"
           cd ${MSYSTEM_PREFIX}/..
           rm -rf mingw32
-          wget https://github.com/maron2000/MinGW32/releases/download/mingw32-2026.10.31/mingw32-toolchain.tar.xz
+          wget https://github.com/maron2000/MinGW32/releases/download/mingw32-2026.11.28/mingw32-toolchain.tar.xz
           tar -xJf mingw32-toolchain.tar.xz
           echo "MSYSTEM_PREFIX=${MSYSTEM_PREFIX}"
           find "${MSYSTEM_PREFIX}" -type f -iname "*.exe" -exec chmod +x {} \;
