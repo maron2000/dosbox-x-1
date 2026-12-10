@@ -701,12 +701,25 @@ AC_ARG_ENABLE(vulkan,AC_HELP_STRING([--disable-vulkan],[Disable Vulkan support])
 AC_MSG_CHECKING(whether Vulkan support will be enabled)
 
 have_vulkan=no
+VULKAN_CFLAGS=""
+VULKAN_LIBS=""
+pkg_vulkan_libs=""
+
 if test x$enable_vulkan = xyes; then
   if pkg-config --exists vulkan; then
-    save_CPPFLAGS="$CPPFLAGS"
-    save_LIBS="$LIBS"
-    CPPFLAGS="$CPPFLAGS `pkg-config vulkan --cflags`"
-    LIBS="$LIBS `pkg-config vulkan --libs`"
+    VULKAN_CFLAGS=`pkg-config --cflags vulkan`
+    pkg_vulkan_cflags=`pkg-config --cflags vulkan`
+    pkg_vulkan_libs=`pkg-config --libs vulkan`
+    pkg_vulkan_libdir=`pkg-config --variable=libdir vulkan`
+  fi
+
+  save_CPPFLAGS="$CPPFLAGS"
+  save_LIBS="$LIBS"
+
+  if test -n "$pkg_vulkan_libs"; then
+    CPPFLAGS="$VULKAN_CFLAGS"
+    LIBS="-L$pkg_vulkan_libdir $pkg_vulkan_libs"
+
     AC_LINK_IFELSE(
       [AC_LANG_PROGRAM([[
         #include <vulkan/vulkan.h>
@@ -715,16 +728,13 @@ if test x$enable_vulkan = xyes; then
         return (int)vkEnumerateInstanceExtensionProperties(NULL, &count, NULL);
       ]])],
       [have_vulkan=yes
-       VULKAN_CFLAGS=`pkg-config vulkan --cflags`
-       VULKAN_LIBS=`pkg-config vulkan --libs`],
-      [AC_MSG_WARN([pkg-config finds Vulkan, but its headers or library do not link; Vulkan output stays off])])
-    CPPFLAGS="$save_CPPFLAGS"
-    LIBS="$save_LIBS"
+       VULKAN_LIBS="$pkg_vulkan_libs"],
+      [AC_MSG_WARN([pkg-config finds Vulkan, but its headers or library do not link; trying fallback libraries])])
   fi
+
   if test x$have_vulkan = xno; then
-    save_LIBS="$LIBS"
     for vulkan_lib in vulkan vulkan-1 MoltenVK; do
-      LIBS="$save_LIBS -l$vulkan_lib"
+      LIBS="-l$vulkan_lib"
       AC_LINK_IFELSE(
         [AC_LANG_PROGRAM([[
           #include <vulkan/vulkan.h>
@@ -732,12 +742,15 @@ if test x$enable_vulkan = xyes; then
           uint32_t count = 0;
           return (int)vkEnumerateInstanceExtensionProperties(NULL, &count, NULL);
         ]])],
-        [have_vulkan=yes; VULKAN_LIBS="-l$vulkan_lib"],
+        [have_vulkan=yes
+         VULKAN_LIBS="-l$vulkan_lib"],
         [])
       if test x$have_vulkan = xyes; then break; fi
     done
-    LIBS="$save_LIBS"
   fi
+
+  CPPFLAGS="$save_CPPFLAGS"
+  LIBS="$save_LIBS"
 fi
 
 if test x$have_vulkan = xyes; then
@@ -748,6 +761,7 @@ else
   VULKAN_CFLAGS=""
   VULKAN_LIBS=""
 fi
+
 AC_SUBST(VULKAN_CFLAGS)
 AC_SUBST(VULKAN_LIBS)
 AM_CONDITIONAL([C_VULKAN], [test "x$have_vulkan" = "xyes"])

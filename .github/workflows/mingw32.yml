@@ -59,6 +59,77 @@ jobs:
             VERSION=$(echo "${GITHUB_REF##*/}" | sed -E 's/^dosbox-x-v([0-9]+\.[0-9]+\.[0-9]+(-osfree)?)$/\1/' || echo "unknown")
             echo "VERSION=$VERSION" >> $GITHUB_ENV
           fi
+      - name: Check Vulkan installation
+        run: |
+          pkg-config --modversion vulkan
+          pkg-config --cflags vulkan
+          pkg-config --libs vulkan
+          ls -l ${MSYSTEM_PREFIX}/include/vulkan/vulkan.h
+          ls -l ${MSYSTEM_PREFIX}/lib/libvulkan-1.dll.a
+          ls -l ${MSYSTEM_PREFIX}/bin/vulkan-1.dll
+      - name: Test Vulkan linking
+        shell: msys2 {0}
+        continue-on-error: true
+        run: |
+          cat > test-vulkan.c <<'EOF'
+          #include <vulkan/vulkan.h>
+
+          int main(void)
+          {
+              uint32_t count = 0;
+              return (int)vkEnumerateInstanceExtensionProperties(NULL, &count, NULL);
+          }
+          EOF
+
+          echo "=== Vulkan pkg-config ==="
+          pkg-config --modversion vulkan
+          pkg-config --cflags vulkan
+          pkg-config --libs vulkan
+          pkg-config --variable=libdir vulkan
+
+          echo "=== Vulkan library files ==="
+          ls -l /mingw32/lib/libvulkan*
+          ls -l /mingw32/bin/vulkan-1.dll
+
+          echo "=== Test 1: static ==="
+          if gcc -static -static-libgcc -static-libstdc++ \
+            test-vulkan.c -L/mingw32/lib -lvulkan-1 \
+            -o test-vulkan-static.exe; then
+            echo "Static link: PASS"
+          else
+            echo "Static link: FAIL ($?)"
+          fi
+
+          echo "=== Test 2: dynamic ==="
+          if gcc -static-libgcc -static-libstdc++ \
+            test-vulkan.c -L/mingw32/lib -lvulkan-1 \
+            -o test-vulkan-dynamic.exe; then
+            echo "Dynamic link: PASS"
+          else
+            echo "Dynamic link: FAIL ($?)"
+          fi
+
+          echo "=== Test 3: pkg-config flags ==="
+          if gcc -static -static-libgcc -static-libstdc++ \
+            test-vulkan.c $(pkg-config --cflags --libs vulkan) \
+            -o test-vulkan-pkg.exe; then
+            echo "pkg-config static link: PASS"
+          else
+            echo "pkg-config static link: FAIL ($?)"
+          fi
+
+          echo "=== Test 4: pkg-config flags without -static ==="
+          if gcc -static-libgcc -static-libstdc++ \
+            test-vulkan.c $(pkg-config --cflags --libs vulkan) \
+            -o test-vulkan-pkg-dynamic.exe; then
+            echo "pkg-config dynamic link: PASS"
+          else
+            echo "pkg-config dynamic link: FAIL ($?)"
+          fi
+
+          echo "=== Test results ==="
+          ls -l test-vulkan*.exe 2>&1 || true
+          echo "Vulkan linking tests completed."
       - name: Build MinGW32 SDL1
         run: |
           top=`pwd`
@@ -90,6 +161,12 @@ jobs:
           cp $top/contrib/windows/shaders/* $top/package/mingw-build/mingw/shaders/
           cp $top/contrib/glshaders/* $top/package/mingw-build/mingw/glshaders/
           cp $top/contrib/translations/*/*.lng $top/package/mingw-build/mingw/languages/
+      - name: Upload configure log
+        uses: actions/upload-artifact@v7
+        with:
+          name: configure-log
+          path: config.log
+          if-no-files-found: warn
       - name: Build MinGW32 SDL2
         run: |
           top=`pwd`
