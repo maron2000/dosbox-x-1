@@ -152,7 +152,7 @@ jobs:
       actions: write  # for styfle/cancel-workflow-action to cancel/stop running workflows
       contents: write # for actions/checkout to fetch code and softprops/action-gh-release
     if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-    runs-on: windows-2022
+    runs-on: windows-11-arm
     defaults:
       run:
         shell: pwsh
@@ -178,6 +178,16 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             VERSION=$(echo "${GITHUB_REF##*/}" | sed -E 's/^dosbox-x-v([0-9]+\.[0-9]+\.[0-9]+(-osfree)?)$/\1/' || echo "unknown")
             echo "VERSION=$VERSION" >> $GITHUB_ENV
+          fi
+      - name: Detect OSFREE build
+        id: osfree
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF_NAME}" == "main-osfree" ]] || \
+             grep -q '^#define C_OSFREE 1' vs/config_package.h 2>/dev/null; then
+            echo "osfree=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "osfree=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Build Visual Studio ARM64 SDL1
         shell: pwsh
@@ -248,6 +258,13 @@ jobs:
           fi
           echo "ZIPNAME=$ZIPNAME" >> $GITHUB_ENV
           cd $top
+      - name: Unit testing
+        if: steps.osfree.outputs.osfree != 'true'
+        shell: bash
+        run: |
+          top=`pwd`
+          $top/bin/x64/"Release SDL2"/dosbox-x.exe -tests -set waitonerror=false -set logfile=tests.log || (echo Unit test completed: failure && exit 1)
+          cat tests.log
       - name: Upload preview package
         uses: actions/upload-artifact@v7.0.2
         with:
