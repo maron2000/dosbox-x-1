@@ -197,11 +197,43 @@ jobs:
           top=`pwd`
           echo "${top}"
           echo "path=$PATH"
+
           cd ${MSYSTEM_PREFIX}/..
           rm -rf mingw32
           mkdir mingw32
           7z x $top/build-scripts/mingw/lowend-bin/i686-7.3.0-release-posix-dwarf-rt_v5-rev0+nasm.7z -o${MSYSTEM_PREFIX}
           find "${MSYSTEM_PREFIX}" -type f -iname "*.exe" -exec chmod +x {} \;
+
+          mkdir gcc13
+          cd gcc13
+          wget https://mirrorservice.org/sites/sourceware.org/pub/gcc/releases/gcc-13.5.0/gcc-13.5.0.tar.gz
+          tar -xzf gcc-13.5.0.tar.gz
+          cd gcc-13.5.0
+          ./contrib/download_prerequisites
+          cp $top/build-scripts/mingw/lowend-bin/tzdb.cc libstdc++-v3/src/c++20/tzdb.cc
+          
+          mkdir build
+          cd build
+          ../configure --enable-languages=c,c++ --prefix=/mingw32 --disable-bootstrap --disable-multilib --disable-nls --with-native-system-header-dir=/mingw32/include --enable-threads=posix
+          # GCC本体
+          make -j2 all-gcc
+          make install-gcc
+
+          # libgcc
+          make -j2 all-target-libgcc
+          make install-target-libgcc
+
+          # libstdc++ / libsupc++
+          make -j2 all-target-libstdc++-v3
+          make install-target-libstdc++-v3
+
+          i686-w64-mingw32-gcc --version
+          i686-w64-mingw32-g++ --version
+
+          i686-w64-mingw32-gcc -dumpmachine
+
+          gcc --version
+          gcc -dumpmachine
       - name: Build MinGW32 SDL1
         run: |
           top=`pwd`
@@ -337,6 +369,8 @@ jobs:
           7z x mingw32.7z -o./
           echo "MSYSTEM_PREFIX=${MSYSTEM_PREFIX}"
           find "${MSYSTEM_PREFIX}" -type f -iname "*.exe" -exec chmod +x {} \;
+          gcc --version
+          gcc -dumpmachine
       - name: Build MinGW32 lowend9x
         run: |
           top=`pwd`
