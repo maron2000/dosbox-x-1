@@ -358,7 +358,7 @@ jobs:
           echo "#define COPYRIGHT_END_YEAR \"${copyrightyear}\"" >> include/build_timestamp.h
           cat include/build_timestamp.h
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            VERSION=$(echo "${GITHUB_REF##*/}" | sed -E 's/^dosbox-x-v([0-9]+\.[0-9]+\.[0-9]+(-osfree)?)$/\1/' || echo "unknown")
+            VERSION=$(echo "${GITHUB_REF##*/}" | sed -E 's/^dosbox-x-v([0-9]+\.[0-9]+\.[0-9]+(-osfree)?(-ai)?)$/\1/' || echo "unknown")
             echo "timestamp=$VERSION" >> $GITHUB_ENV
           else
             echo "timestamp=`git show -s --format=%at | xargs -I# date -d @# +%Y%m%d%H%M%S`" >> $GITHUB_ENV
@@ -579,20 +579,24 @@ jobs:
             --desktop-file "$appdir/com.dosbox_x.DOSBox-X.desktop" \
             --executable "$appdir/usr/bin/dosbox-x-sdl1" \
             --executable "$appdir/usr/bin/dosbox-x-sdl2"
-          appimage="$top/dosbox-x_${{ env.timestamp }}nightly_amd64.AppImage"
+
+          appimage="$top/dosbox-x_linux_${{ env.timestamp }}nightly_amd64.AppImage"
           ARCH=x86_64 ./appimagetool-x86_64.AppImage \
             "$appdir" \
             "$appimage"
+
           package="$top/appimage-package"
           rm -rf "$package"
           mkdir -p "$package"
-          cp "$top/dosbox-x_${{ env.timestamp }}nightly_amd64.AppImage" "$package/"
+          cp "$appimage" "$package/"
           cp "$top/contrib/linux/instructions_appimage.md" "$package/"
+
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            mv "$package/dosbox-x_${{ env.timestamp }}nightly_amd64.AppImage" "$package/dosbox-x_${{ env.timestamp }}_amd64.AppImage" 
+            mv "$package/dosbox-x_linux_${{ env.timestamp }}nightly_amd64.AppImage" \
+               "$package/dosbox-x_linux_${{ env.timestamp }}_amd64.AppImage"
             cd "$package"
-            zip="$top/dosbox-x_${{ env.timestamp }}_amd64.AppImage.zip"
-            echo "ZIPNAME=$zip" >> $GITHUB_ENV
+            zip="$top/dosbox-x_linux_${{ env.timestamp }}_amd64.AppImage.zip"
+            echo "ZIPNAME=$zip" >> "$GITHUB_ENV"
             zip -r "$zip" .
             cd "$top"
           fi
